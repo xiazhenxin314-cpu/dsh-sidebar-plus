@@ -88,7 +88,8 @@
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 4px 8px 8px;
+  /* 顶部不留内衬：粘性表头被包含块卡住，滚动时会在内衬条里透出行内容 */
+  padding: 0 8px 8px;
 }
 
 /* 表头：参照只有树，没有表格。列宽沿用原有 5 列网格，
@@ -108,7 +109,9 @@
   position: sticky;
   top: 0;
   z-index: 2;
-  height: 28px;
+  /* 28px 行高 + 4px 上留白都由表头自己吃掉，背景才能盖满滚动区顶部 */
+  height: 32px;
+  padding: 4px 8px 0;
   background: var(--dsw-alias-bg-layer-2, #1e293b);
   border-bottom: 1px solid var(--dsw-alias-border-l1, rgba(148, 163, 184, 0.2));
   font: var(--dsw-font-xxxs-strong-11, 500 11px/14px system-ui);
@@ -234,7 +237,12 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));
   gap: 8px;
-  padding: 0;
+  padding: 4px 0 0;
+}
+
+/* 树形没有表头，自己补回与列表一致的 4px 上留白 */
+.dsh-sp-exp-tree {
+  padding-top: 4px;
 }
 
 /* 磁贴沿用参照的卡片语言：8px 圆角 + hover/选中填充 */

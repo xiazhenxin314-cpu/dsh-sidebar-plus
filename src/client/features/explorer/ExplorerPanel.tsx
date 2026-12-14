@@ -640,7 +640,9 @@ export function ExplorerPanel({ sessionId, useContextMenu, inputActions, onOpenF
           <div className="dsh-sp-exp-empty">{t('viewEmpty')}</div>
         )}
 
-        {!loading && !error && mode === 'tree' && renderTreeNodes(sortedEntries, 0)}
+        {!loading && !error && mode === 'tree' && (
+          <div className="dsh-sp-exp-tree">{renderTreeNodes(sortedEntries, 0)}</div>
+        )}
 
         {!loading && !error && mode === 'list' && (
           <>
