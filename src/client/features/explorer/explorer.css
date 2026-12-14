@@ -177,8 +177,10 @@
   background: var(--dsw-alias-state-business-primary, #38bdf8);
 }
 
-/* 参照 .explorerHidden（96-98）：隐藏项整体压暗 */
-.dsh-sp-exp-row[data-hidden='true'] {
+/* 参照 .explorerHidden（96-98）：隐藏项整体压暗；三种视图共用同一套规则 */
+.dsh-sp-exp-row[data-hidden='true'],
+.dsh-sp-exp-tree-row[data-hidden='true'],
+.dsh-sp-exp-tile[data-hidden='true'] {
   opacity: 0.45;
 }
 

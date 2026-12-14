@@ -512,6 +512,7 @@ export function ExplorerPanel({ sessionId, useContextMenu, inputActions, onOpenF
             style={{ paddingLeft: 8 + depth * 16 }}
             data-exp-row={entry.path}
             data-selected={selected.has(entry.path) ? 'true' : undefined}
+            data-hidden={entry.hidden ? 'true' : undefined}
             draggable
             {...triggerProps}
             onClick={(e) => handleSelectRow(e, entry)}
@@ -761,6 +762,7 @@ export function ExplorerPanel({ sessionId, useContextMenu, inputActions, onOpenF
                   className="dsh-sp-exp-tile"
                   data-exp-row={entry.path}
                   data-selected={selected.has(entry.path) ? 'true' : undefined}
+                  data-hidden={entry.hidden ? 'true' : undefined}
                   role="option"
                   aria-selected={selected.has(entry.path)}
                   draggable
