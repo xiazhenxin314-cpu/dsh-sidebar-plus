@@ -59,3 +59,24 @@ export interface ExplorerUploadResponse {
   readonly uploaded: readonly string[]
   readonly count: number
 }
+
+export interface ExplorerRenameRequest {
+  readonly sessionId?: string
+  readonly path: string
+  readonly newName: string
+}
+
+export interface ExplorerRenameResponse {
+  readonly oldPath: string
+  readonly newPath: string
+}
+
+export interface ExplorerDeleteRequest {
+  readonly sessionId?: string
+  readonly paths: readonly string[]
+}
+
+export interface ExplorerDeleteResponse {
+  readonly deleted: readonly string[]
+  readonly count: number
+}

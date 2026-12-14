@@ -26,8 +26,11 @@ import { contextMenuGuard, shouldSkipSynthetic } from '../src/client/features/te
 import {
   createWorkspaceFile,
   createWorkspaceFolder,
+  deleteWorkspaceEntries,
   FsRouteError,
   listWorkspaceDirectory,
+  renameWorkspaceEntry,
+  resolveWorkspaceFileForDownload,
   uploadWorkspaceFiles,
 } from '../src/host/fs-service.js'
 import { activateFeature, getFeatureSnapshot, subscribeFeatureState } from '../src/host/state.js'
@@ -319,6 +322,34 @@ describe('adversarial regression tests', () => {
     const allowed = new Set(['require("react")', 'require("react/jsx-runtime")', 'require("react/jsx-dev-runtime")'])
     for (const r of reqs) {
       expect(allowed.has(r)).toBe(true)
+    }
+  })
+
+  it('renames, downloads, and deletes confined entries while blocking root/symlink escapes', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'dsh-sp-ops-'))
+    const outside = await mkdtemp(join(tmpdir(), 'dsh-sp-ops-out-'))
+    try {
+      await writeFile(join(root, 'a.txt'), 'hello', 'utf8')
+      await writeFile(join(outside, 'secret.txt'), 'nope', 'utf8')
+      await symlink(join(outside, 'secret.txt'), join(root, 'ext-file'))
+
+      const renamed = await renameWorkspaceEntry(root, join(root, 'a.txt'), 'b.txt')
+      expect(renamed.newPath).toBe(join(root, 'b.txt'))
+      await expect(renameWorkspaceEntry(root, root, 'evil')).rejects.toMatchObject({ status: 403 })
+
+      const dl = await resolveWorkspaceFileForDownload(root, join(root, 'b.txt'))
+      expect(dl.fileName).toBe('b.txt')
+      expect(dl.size).toBe(5)
+      await expect(resolveWorkspaceFileForDownload(root, join(root, 'ext-file'))).rejects.toMatchObject({ status: 403 })
+
+      // Deleting a symlink removes ONLY the symlink, never the external target!
+      const delRes = await deleteWorkspaceEntries(root, [join(root, 'ext-file'), join(root, 'b.txt')])
+      expect(delRes.count).toBe(2)
+      expect(await readFile(join(outside, 'secret.txt'), 'utf8')).toBe('nope')
+      await expect(deleteWorkspaceEntries(root, [root])).rejects.toMatchObject({ status: 403 })
+    } finally {
+      await rm(root, { recursive: true, force: true })
+      await rm(outside, { recursive: true, force: true })
     }
   })
 })

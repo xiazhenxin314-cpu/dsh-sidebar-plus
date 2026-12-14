@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react'
+import type { ComponentType, HTMLAttributes } from 'react'
 
 export interface ClientContextLike {
   get?(name: string): unknown
@@ -85,6 +85,12 @@ export interface SidebarRightTabInfoLike {
   }
 }
 
+export interface SidebarRightTabEntryLike {
+  readonly id: string
+  readonly kind: string
+  readonly priority?: 'extension' | 'builtin' | 'fallback'
+}
+
 export interface SidebarRightTabRegistryLike {
   register(definition: {
     readonly id: string
@@ -102,6 +108,8 @@ export interface SidebarRightTabRegistryLike {
       readonly icon?: ComponentType<{ size?: number; className?: string }>
     }[]
   }): () => void
+  entries?(): readonly SidebarRightTabEntryLike[]
+  subscribe?(listener: () => void): () => void
 }
 
 export interface SidebarRightServiceLike {
@@ -142,6 +150,46 @@ export interface BetterSidebarServiceLike {
   }): () => void
 }
 
+export type ContextMenuTargetLike =
+  | { readonly kind: 'file'; readonly value: { readonly sessionId: string; readonly path: string } }
+  | { readonly kind: 'directory'; readonly value: { readonly sessionId: string; readonly path: string } }
+
+export type ContextMenuTriggerPropsLike = Pick<
+  HTMLAttributes<HTMLElement>,
+  'onContextMenu' | 'onKeyDown' | 'tabIndex'
+>
+
+export interface ContextMenuBindingsLike {
+  getTriggerProps(
+    target: ContextMenuTargetLike | (() => ContextMenuTargetLike) | undefined,
+    handlers?: ContextMenuTriggerPropsLike,
+    opener?: string,
+  ): ContextMenuTriggerPropsLike
+}
+
+export type UseContextMenuLike = () => ContextMenuBindingsLike
+
+export interface ContextMenuActionLike {
+  readonly id: string
+  readonly label: string
+  readonly disabled?: boolean
+  readonly danger?: boolean
+  readonly separatorBefore?: boolean
+  readonly run?: () => void | Promise<void>
+}
+
+export interface ContextMenusServiceLike {
+  register(contribution: {
+    readonly id: string
+    readonly target: 'file' | 'directory'
+    readonly order: number
+    resolve(
+      target: { readonly sessionId: string; readonly path: string },
+      signal: AbortSignal,
+    ): readonly ContextMenuActionLike[] | Promise<readonly ContextMenuActionLike[]>
+  }): () => void
+}
+
 export function getWebTerminals(ctx: ClientContextLike): WebTerminalsServiceLike | undefined {
   const svc = ctx.get?.('webTerminals') as Partial<WebTerminalsServiceLike> | undefined
   if (!svc || typeof svc.view !== 'function' || typeof svc.close !== 'function' || typeof svc.recover !== 'function') {
@@ -170,4 +218,10 @@ export function getSlots(ctx: ClientContextLike): SlotsServiceLike | undefined {
 export function getBetterSidebar(ctx: ClientContextLike): BetterSidebarServiceLike | undefined {
   const svc = ctx.get?.('betterSidebar') as BetterSidebarServiceLike | undefined
   return svc && typeof svc === 'object' ? svc : undefined
+}
+
+export function getContextMenus(ctx: ClientContextLike): ContextMenusServiceLike | undefined {
+  const svc = ctx.get?.('contextMenus') as Partial<ContextMenusServiceLike> | undefined
+  if (!svc || typeof svc.register !== 'function') return undefined
+  return svc as ContextMenusServiceLike
 }

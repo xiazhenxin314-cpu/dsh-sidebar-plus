@@ -1,10 +1,14 @@
+import { createReadStream } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
   API_EVENTS_PATH,
   API_EXPLORER_CREATE_FILE_PATH,
+  API_EXPLORER_DELETE_PATH,
+  API_EXPLORER_DOWNLOAD_PATH,
   API_EXPLORER_LIST_PATH,
   API_EXPLORER_MKDIR_PATH,
   API_EXPLORER_PREFIX,
+  API_EXPLORER_RENAME_PATH,
   API_EXPLORER_UPLOAD_PATH,
   API_STATUS_PATH,
   MAX_JSON_BODY_BYTES,
@@ -13,8 +17,11 @@ import type { ExplorerUploadFileItem } from '../shared/types.js'
 import {
   createWorkspaceFile,
   createWorkspaceFolder,
+  deleteWorkspaceEntries,
   FsRouteError,
   listWorkspaceDirectory,
+  renameWorkspaceEntry,
+  resolveWorkspaceFileForDownload,
   uploadWorkspaceFiles,
 } from './fs-service.js'
 import { getOptionalService, isOwnerPeer, readJsonRecord, sendJson } from './http-utils.js'
@@ -33,12 +40,23 @@ interface WebServerLike {
 const MAX_SSE_CONNECTIONS = 32
 const MAX_SSE_BACKPRESSURE_BYTES = 64 * 1024
 const SMALL_JSON_BODY_BYTES = 64 * 1024
-const EXPLORER_ENDPOINTS = new Set([
+const EXPLORER_POST_ENDPOINTS = new Set([
   API_EXPLORER_LIST_PATH,
   API_EXPLORER_MKDIR_PATH,
   API_EXPLORER_CREATE_FILE_PATH,
   API_EXPLORER_UPLOAD_PATH,
+  API_EXPLORER_RENAME_PATH,
+  API_EXPLORER_DELETE_PATH,
 ])
+
+function contentDispositionHeader(fileName: string): string {
+  const asciiFallback = fileName.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_')
+  const encoded = encodeURIComponent(fileName).replace(
+    /[!'()*]/g,
+    (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`,
+  )
+  return `attachment; filename="${asciiFallback || 'download'}"; filename*=UTF-8''${encoded}`
+}
 
 function handleEventsStream(
   req: IncomingMessage,
@@ -153,18 +171,58 @@ export function registerExplorerRoutes(ctx: HostContextLike): () => void {
       if (!isFeatureEnabled('explorer')) {
         return sendJson(res, 404, { error: 'Explorer module is disabled' })
       }
+
+      let parsedUrl: URL
+      try {
+        parsedUrl = new URL(req.url ?? '/', 'http://localhost')
+      } catch {
+        return sendJson(res, 400, { error: 'Invalid request URL' })
+      }
+      const pathname = parsedUrl.pathname
+
+      if (pathname === API_EXPLORER_DOWNLOAD_PATH) {
+        if (req.method !== 'GET') return sendJson(res, 405, { error: 'Method not allowed' })
+        const sessionId = parsedUrl.searchParams.get('sessionId') ?? undefined
+        const targetPath = parsedUrl.searchParams.get('path') ?? ''
+        try {
+          const workspaceRoot = await resolveSessionWorkspaceRoot(ctx, sessionId)
+          const file = await resolveWorkspaceFileForDownload(workspaceRoot, targetPath)
+          res.writeHead(200, {
+            'content-type': 'application/octet-stream',
+            'content-length': String(file.size),
+            'content-disposition': contentDispositionHeader(file.fileName),
+            'x-content-type-options': 'nosniff',
+            'cache-control': 'no-store',
+          })
+          await new Promise<void>((resolveStream) => {
+            const stream = createReadStream(file.filePath)
+            const stop = (): void => {
+              stream.destroy()
+              resolveStream()
+            }
+            req.once('close', stop)
+            stream.once('error', () => {
+              if (!res.writableEnded && !res.destroyed) res.destroy()
+              resolveStream()
+            })
+            stream.once('end', () => resolveStream())
+            stream.pipe(res)
+          })
+          return
+        } catch (error) {
+          if (error instanceof FsRouteError) {
+            return sendJson(res, error.status, { error: error.message })
+          }
+          logHostWarn(ctx, 'dsh-sidebar-plus: explorer download failed', error)
+          return sendJson(res, 500, { error: 'Internal filesystem error' })
+        }
+      }
+
       if (req.method !== 'POST') {
         return sendJson(res, 405, { error: 'Method not allowed' })
       }
 
-      let pathname: string
-      try {
-        pathname = new URL(req.url ?? '/', 'http://localhost').pathname
-      } catch {
-        return sendJson(res, 400, { error: 'Invalid request URL' })
-      }
-
-      if (!EXPLORER_ENDPOINTS.has(pathname)) {
+      if (!EXPLORER_POST_ENDPOINTS.has(pathname)) {
         return sendJson(res, 404, { error: 'Not found' })
       }
 
@@ -202,6 +260,19 @@ export function registerExplorerRoutes(ctx: HostContextLike): () => void {
           const name = typeof body['name'] === 'string' ? body['name'] : ''
           const createdPath = await createWorkspaceFile(workspaceRoot, dir, name)
           return sendJson(res, 201, { path: createdPath })
+        }
+
+        if (pathname === API_EXPLORER_RENAME_PATH) {
+          const targetPath = typeof body['path'] === 'string' ? body['path'] : ''
+          const newName = typeof body['newName'] === 'string' ? body['newName'] : ''
+          const result = await renameWorkspaceEntry(workspaceRoot, targetPath, newName)
+          return sendJson(res, 200, result)
+        }
+
+        if (pathname === API_EXPLORER_DELETE_PATH) {
+          const paths = Array.isArray(body['paths']) ? (body['paths'] as string[]) : []
+          const result = await deleteWorkspaceEntries(workspaceRoot, paths)
+          return sendJson(res, 200, result)
         }
 
         const files = Array.isArray(body['files']) ? (body['files'] as ExplorerUploadFileItem[]) : []

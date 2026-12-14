@@ -1,7 +1,10 @@
 import {
   API_EXPLORER_CREATE_FILE_PATH,
+  API_EXPLORER_DELETE_PATH,
+  API_EXPLORER_DOWNLOAD_PATH,
   API_EXPLORER_LIST_PATH,
   API_EXPLORER_MKDIR_PATH,
+  API_EXPLORER_RENAME_PATH,
   API_EXPLORER_UPLOAD_PATH,
   MAX_JSON_BODY_BYTES,
   MAX_SINGLE_UPLOAD_BYTES,
@@ -9,13 +12,45 @@ import {
 } from '../../../shared/constants'
 import type {
   ExplorerCreateFileRequest,
+  ExplorerDeleteRequest,
+  ExplorerDeleteResponse,
   ExplorerListRequest,
   ExplorerListResponse,
   ExplorerMkdirRequest,
+  ExplorerRenameRequest,
+  ExplorerRenameResponse,
   ExplorerUploadFileItem,
   ExplorerUploadRequest,
   ExplorerUploadResponse,
 } from '../../../shared/types'
+
+const refreshListeners = new Set<(sessionId?: string) => void>()
+const sessionRoots = new Map<string, string>()
+
+export function recordSessionWorkspaceRoot(sessionId: string | undefined, root: string): void {
+  if (sessionId && root) sessionRoots.set(sessionId, root)
+}
+
+export function getRecordedWorkspaceRoot(sessionId: string | undefined): string | undefined {
+  return sessionId ? sessionRoots.get(sessionId) : undefined
+}
+
+export function notifyExplorerRefresh(sessionId?: string): void {
+  for (const listener of refreshListeners) {
+    try {
+      listener(sessionId)
+    } catch {
+      // Isolate listener errors.
+    }
+  }
+}
+
+export function subscribeExplorerRefresh(listener: (sessionId?: string) => void): () => void {
+  refreshListeners.add(listener)
+  return () => {
+    refreshListeners.delete(listener)
+  }
+}
 
 async function postJson<TRes>(path: string, body: unknown, signal?: AbortSignal): Promise<TRes> {
   const res = await fetch(path, {
@@ -53,6 +88,33 @@ export function requestCreateFile(req: ExplorerCreateFileRequest): Promise<{ pat
 
 export function requestUploadFiles(req: ExplorerUploadRequest): Promise<ExplorerUploadResponse> {
   return postJson<ExplorerUploadResponse>(API_EXPLORER_UPLOAD_PATH, req)
+}
+
+export function requestRenameEntry(req: ExplorerRenameRequest): Promise<ExplorerRenameResponse> {
+  return postJson<ExplorerRenameResponse>(API_EXPLORER_RENAME_PATH, req)
+}
+
+export function requestDeleteEntries(req: ExplorerDeleteRequest): Promise<ExplorerDeleteResponse> {
+  return postJson<ExplorerDeleteResponse>(API_EXPLORER_DELETE_PATH, req)
+}
+
+export function buildDownloadUrl(sessionId: string | undefined, targetPath: string): string {
+  const params = new URLSearchParams()
+  if (sessionId) params.set('sessionId', sessionId)
+  params.set('path', targetPath)
+  return `${API_EXPLORER_DOWNLOAD_PATH}?${params.toString()}`
+}
+
+export function triggerBrowserDownload(sessionId: string | undefined, targetPath: string): void {
+  if (typeof document === 'undefined') return
+  const link = document.createElement('a')
+  link.href = buildDownloadUrl(sessionId, targetPath)
+  link.download = ''
+  link.rel = 'noopener'
+  link.style.display = 'none'
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
 }
 
 export async function encodeBrowserFilesForUpload(

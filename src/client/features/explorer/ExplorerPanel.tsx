@@ -1,12 +1,28 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from 'react'
 import type { ExplorerEntry, ExplorerListResponse } from '../../../shared/types'
+import type { ContextMenuTriggerPropsLike, UseContextMenuLike } from '../../runtime/client-types'
 import { t } from '../../runtime/locales'
 import {
   encodeBrowserFilesForUpload,
   fetchExplorerList,
+  recordSessionWorkspaceRoot,
   requestCreateFile,
   requestCreateFolder,
+  requestDeleteEntries,
+  requestRenameEntry,
   requestUploadFiles,
+  subscribeExplorerRefresh,
+  triggerBrowserDownload,
 } from './explorer-api'
 import {
   flatTypeOf,
@@ -18,11 +34,17 @@ import {
   type FlatSort,
   type FlatSortKey,
 } from './flat-sort'
-import { applyReferenceDragData, formatAtReference, formatBatchReferences } from './reference-drag'
+import {
+  applyReferenceDragData,
+  formatAtReference,
+  formatBatchReferences,
+  formatRelativePath,
+} from './reference-drag'
 import './explorer.css'
 
 export interface ExplorerPanelProps {
   readonly sessionId?: string
+  readonly useContextMenu?: UseContextMenuLike
   readonly onOpenFile: (entry: ExplorerEntry) => void
 }
 
@@ -30,6 +52,10 @@ interface ContextMenuState {
   readonly x: number
   readonly y: number
   readonly entry?: ExplorerEntry
+}
+
+function isOsFileDrag(event: DragEvent): boolean {
+  return Array.from(event.dataTransfer?.types ?? []).includes('Files')
 }
 
 export function ExplorerGlyph({ size = 18 }: { size?: number }): ReactNode {
@@ -88,7 +114,9 @@ function formatTypeLabel(entry: ExplorerEntry): string {
   return ext === '' ? t('viewTypeFile') : `${ext.toUpperCase()} ${t('viewTypeFile')}`
 }
 
-export function ExplorerPanel({ sessionId, onOpenFile }: ExplorerPanelProps): ReactNode {
+export function ExplorerPanel({ sessionId, useContextMenu, onOpenFile }: ExplorerPanelProps): ReactNode {
+  const nativeContextMenu = useContextMenu?.()
+
   const [mode, setMode] = useState<ExplorerViewMode>('list')
   const [sort, setSort] = useState<FlatSort>({ key: 'name', dir: 'asc' })
   const [includeHidden, setIncludeHidden] = useState(true)
@@ -108,6 +136,8 @@ export function ExplorerPanel({ sessionId, onOpenFile }: ExplorerPanelProps): Re
   const loadAbortRef = useRef<AbortController | null>(null)
   const treeAbortRef = useRef<Map<string, AbortController>>(new Map())
   const prevSessionIdRef = useRef<string | undefined>(sessionId)
+  const currentDirRef = useRef<string | undefined>(currentDir)
+  currentDirRef.current = currentDir
 
   const abortAllTreeLoads = useCallback(() => {
     for (const ac of treeAbortRef.current.values()) ac.abort()
@@ -127,6 +157,7 @@ export function ExplorerPanel({ sessionId, onOpenFile }: ExplorerPanelProps): Re
           ac.signal,
         )
         if (!ac.signal.aborted && loadAbortRef.current === ac) {
+          recordSessionWorkspaceRoot(sessionId, res.root)
           setListing(res)
           setCurrentDir(res.dir)
           setSelected(new Set())
@@ -158,6 +189,17 @@ export function ExplorerPanel({ sessionId, onOpenFile }: ExplorerPanelProps): Re
       loadAbortRef.current?.abort()
     }
   }, [sessionId, includeHidden])
+
+  useEffect(() => {
+    return subscribeExplorerRefresh((targetSessionId) => {
+      if (targetSessionId !== undefined && sessionId !== undefined && targetSessionId !== sessionId) {
+        return
+      }
+      abortAllTreeLoads()
+      setExpandedDirs({})
+      void loadDir(currentDirRef.current)
+    })
+  }, [sessionId, loadDir, abortAllTreeLoads])
 
   useEffect(() => {
     if (!menu) return
@@ -192,11 +234,8 @@ export function ExplorerPanel({ sessionId, onOpenFile }: ExplorerPanelProps): Re
     copyTimerRef.current = setTimeout(() => setCopiedPath(null), 1400)
   }, [])
 
-  const copyReference = useCallback(
-    async (paths: readonly string[], flashKey: string) => {
-      const text = paths.length === 1
-        ? formatAtReference(paths[0]!, listing?.root)
-        : formatBatchReferences(paths, listing?.root)
+  const copyText = useCallback(
+    async (text: string, flashKey: string) => {
       try {
         await navigator.clipboard?.writeText(text)
       } catch {
@@ -204,7 +243,18 @@ export function ExplorerPanel({ sessionId, onOpenFile }: ExplorerPanelProps): Re
       }
       flashCopied(flashKey)
     },
-    [listing?.root, flashCopied],
+    [flashCopied],
+  )
+
+  const copyReference = useCallback(
+    async (paths: readonly string[], flashKey: string) => {
+      const text =
+        paths.length === 1
+          ? formatAtReference(paths[0]!, listing?.root)
+          : formatBatchReferences(paths, listing?.root)
+      await copyText(text, flashKey)
+    },
+    [listing?.root, copyText],
   )
 
   const handleSelectRow = useCallback(
@@ -301,36 +351,72 @@ export function ExplorerPanel({ sessionId, onOpenFile }: ExplorerPanelProps): Re
     [selected, listing?.root],
   )
 
-  const handleNewFolder = useCallback(async () => {
-    setMenu(null)
-    const name = window.prompt(t('promptFolderName'))
-    if (!name || !name.trim()) return
-    try {
-      await requestCreateFolder({ sessionId, dir: currentDir, name: name.trim() })
-      await loadDir(currentDir)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create folder')
-    }
-  }, [sessionId, currentDir, loadDir])
+  const handleNewFolder = useCallback(
+    async (targetDir?: string) => {
+      setMenu(null)
+      const name = window.prompt(t('promptFolderName'))
+      if (!name || !name.trim()) return
+      try {
+        await requestCreateFolder({ sessionId, dir: targetDir ?? currentDir, name: name.trim() })
+        await loadDir(currentDir)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to create folder')
+      }
+    },
+    [sessionId, currentDir, loadDir],
+  )
 
-  const handleNewFile = useCallback(async () => {
-    setMenu(null)
-    const name = window.prompt(t('promptFileName'))
-    if (!name || !name.trim()) return
-    try {
-      await requestCreateFile({ sessionId, dir: currentDir, name: name.trim() })
-      await loadDir(currentDir)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create file')
-    }
-  }, [sessionId, currentDir, loadDir])
+  const handleNewFile = useCallback(
+    async (targetDir?: string) => {
+      setMenu(null)
+      const name = window.prompt(t('promptFileName'))
+      if (!name || !name.trim()) return
+      try {
+        await requestCreateFile({ sessionId, dir: targetDir ?? currentDir, name: name.trim() })
+        await loadDir(currentDir)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to create file')
+      }
+    },
+    [sessionId, currentDir, loadDir],
+  )
+
+  const handleRenameEntry = useCallback(
+    async (entry: ExplorerEntry) => {
+      setMenu(null)
+      const next = window.prompt(t('promptRename'), entry.name)
+      if (!next || !next.trim() || next.trim() === entry.name) return
+      try {
+        await requestRenameEntry({ sessionId, path: entry.path, newName: next.trim() })
+        await loadDir(currentDir)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to rename')
+      }
+    },
+    [sessionId, currentDir, loadDir],
+  )
+
+  const handleDeletePaths = useCallback(
+    async (paths: readonly string[]) => {
+      setMenu(null)
+      if (paths.length === 0) return
+      if (!window.confirm(t('confirmDelete'))) return
+      try {
+        await requestDeleteEntries({ sessionId, paths })
+        await loadDir(currentDir)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to delete')
+      }
+    },
+    [sessionId, currentDir, loadDir],
+  )
 
   const handleUploadInput = useCallback(
-    async (files: readonly File[] | FileList | null) => {
+    async (files: readonly File[] | FileList | null, targetDir?: string) => {
       if (!files || files.length === 0) return
       try {
         const payload = await encodeBrowserFilesForUpload(files)
-        await requestUploadFiles({ sessionId, dir: currentDir, files: payload })
+        await requestUploadFiles({ sessionId, dir: targetDir ?? currentDir, files: payload })
         await loadDir(currentDir)
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Upload failed')
@@ -339,20 +425,72 @@ export function ExplorerPanel({ sessionId, onOpenFile }: ExplorerPanelProps): Re
     [sessionId, currentDir, loadDir],
   )
 
+  const handleOsFileDragOver = useCallback((event: DragEvent) => {
+    if (!isOsFileDrag(event)) return
+    event.preventDefault()
+    event.stopPropagation()
+    event.dataTransfer.dropEffect = 'copy'
+  }, [])
+
+  const handleOsFileDrop = useCallback(
+    (event: DragEvent, targetDir?: string) => {
+      if (!isOsFileDrag(event)) return
+      event.preventDefault()
+      event.stopPropagation()
+      const dropped = event.dataTransfer?.files
+      if (dropped && dropped.length > 0) {
+        void handleUploadInput(Array.from(dropped), targetDir)
+      }
+    },
+    [handleUploadInput],
+  )
+
   const openBlankMenu = useCallback((event: MouseEvent) => {
     event.preventDefault()
     setMenu({ x: event.clientX, y: event.clientY })
   }, [])
 
-  const openEntryMenu = useCallback((event: MouseEvent, entry: ExplorerEntry) => {
+  const openFallbackEntryMenu = useCallback((event: MouseEvent, entry: ExplorerEntry) => {
     event.preventDefault()
     event.stopPropagation()
     setMenu({ x: event.clientX, y: event.clientY, entry })
   }, [])
 
+  const entryContextTriggerProps = useCallback(
+    (
+      entry: ExplorerEntry,
+      onKeyDown?: (event: ReactKeyboardEvent<HTMLElement>) => void,
+    ): ContextMenuTriggerPropsLike => {
+      if (nativeContextMenu?.getTriggerProps && sessionId) {
+        return nativeContextMenu.getTriggerProps(
+          {
+            kind: entry.isDir ? 'directory' : 'file',
+            value: { sessionId, path: entry.path },
+          },
+          {
+            onContextMenu: (e) => {
+              e.stopPropagation()
+              setMenu(null)
+            },
+            onKeyDown,
+          },
+        )
+      }
+      return {
+        onContextMenu: (e) => openFallbackEntryMenu(e, entry),
+        onKeyDown,
+        tabIndex: 0,
+      }
+    },
+    [nativeContextMenu, sessionId, openFallbackEntryMenu],
+  )
+
   const renderTreeNodes = (entries: readonly ExplorerEntry[], depth: number): ReactNode =>
     entries.map((entry) => {
       const children = entry.isDir ? expandedDirs[entry.path] : undefined
+      const triggerProps = entryContextTriggerProps(entry, (e) => {
+        if (e.key === 'Enter') handleOpenEntry(entry)
+      })
       return (
         <div key={entry.path}>
           <div
@@ -361,6 +499,7 @@ export function ExplorerPanel({ sessionId, onOpenFile }: ExplorerPanelProps): Re
             data-exp-row={entry.path}
             data-selected={selected.has(entry.path) ? 'true' : undefined}
             draggable
+            {...triggerProps}
             onClick={(e) => {
               handleSelectRow(e, entry)
               if (entry.isDir && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
@@ -368,8 +507,9 @@ export function ExplorerPanel({ sessionId, onOpenFile }: ExplorerPanelProps): Re
               }
             }}
             onDoubleClick={() => handleOpenEntry(entry)}
-            onContextMenu={(e) => openEntryMenu(e, entry)}
             onDragStart={(e) => handleDragStart(e, entry)}
+            onDragOver={entry.isDir ? handleOsFileDragOver : undefined}
+            onDrop={entry.isDir ? (e) => handleOsFileDrop(e, entry.path) : undefined}
           >
             <span style={{ width: 12, textAlign: 'center', opacity: 0.7 }}>
               {entry.isDir ? (children ? '▾' : '▸') : ''}
@@ -465,6 +605,8 @@ export function ExplorerPanel({ sessionId, onOpenFile }: ExplorerPanelProps): Re
         onContextMenu={(e) => {
           if ((e.target as Element).closest('[data-exp-row]') === null) openBlankMenu(e)
         }}
+        onDragOver={handleOsFileDragOver}
+        onDrop={(e) => handleOsFileDrop(e, currentDir)}
       >
         {loading && <div className="dsh-sp-exp-empty">{t('loading')}</div>}
         {!loading && error && <div className="dsh-sp-exp-error" role="alert">{error}</div>}
@@ -525,45 +667,48 @@ export function ExplorerPanel({ sessionId, onOpenFile }: ExplorerPanelProps): Re
               </div>
             )}
 
-            {sortedEntries.map((entry) => (
-              <div
-                key={entry.path}
-                className="dsh-sp-exp-row"
-                data-exp-row={entry.path}
-                data-selected={selected.has(entry.path) ? 'true' : undefined}
-                data-hidden={entry.hidden ? 'true' : undefined}
-                role="row"
-                tabIndex={0}
-                draggable
-                title={entry.broken ? `${entry.path} — ${t('brokenSymlink')}` : entry.path}
-                onClick={(e) => handleSelectRow(e, entry)}
-                onDoubleClick={() => handleOpenEntry(entry)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleOpenEntry(entry)
-                }}
-                onContextMenu={(e) => openEntryMenu(e, entry)}
-                onDragStart={(e) => handleDragStart(e, entry)}
-              >
-                <span className="dsh-sp-exp-name">
-                  {entry.isDir ? <FolderSvg size={15} /> : <FileSvg size={15} />}
-                  <span className="dsh-sp-exp-cell">{entry.name}</span>
-                </span>
-                <span className="dsh-sp-exp-cell">{formatTypeLabel(entry)}</span>
-                <span className="dsh-sp-exp-cell">{entry.isDir ? '' : formatSize(entry.size)}</span>
-                <span className="dsh-sp-exp-cell">{formatMtime(entry.mtimeMs)}</span>
-                <button
-                  type="button"
-                  className="dsh-sp-exp-ref-btn"
-                  title={t('referenceFile')}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    void copyReference([entry.path], entry.path)
-                  }}
+            {sortedEntries.map((entry) => {
+              const triggerProps = entryContextTriggerProps(entry, (e) => {
+                if (e.key === 'Enter') handleOpenEntry(entry)
+              })
+              return (
+                <div
+                  key={entry.path}
+                  className="dsh-sp-exp-row"
+                  data-exp-row={entry.path}
+                  data-selected={selected.has(entry.path) ? 'true' : undefined}
+                  data-hidden={entry.hidden ? 'true' : undefined}
+                  role="row"
+                  draggable
+                  title={entry.broken ? `${entry.path} — ${t('brokenSymlink')}` : entry.path}
+                  {...triggerProps}
+                  onClick={(e) => handleSelectRow(e, entry)}
+                  onDoubleClick={() => handleOpenEntry(entry)}
+                  onDragStart={(e) => handleDragStart(e, entry)}
+                  onDragOver={entry.isDir ? handleOsFileDragOver : undefined}
+                  onDrop={entry.isDir ? (e) => handleOsFileDrop(e, entry.path) : undefined}
                 >
-                  {copiedPath === entry.path ? '✓' : '@'}
-                </button>
-              </div>
-            ))}
+                  <span className="dsh-sp-exp-name">
+                    {entry.isDir ? <FolderSvg size={15} /> : <FileSvg size={15} />}
+                    <span className="dsh-sp-exp-cell">{entry.name}</span>
+                  </span>
+                  <span className="dsh-sp-exp-cell">{formatTypeLabel(entry)}</span>
+                  <span className="dsh-sp-exp-cell">{entry.isDir ? '' : formatSize(entry.size)}</span>
+                  <span className="dsh-sp-exp-cell">{formatMtime(entry.mtimeMs)}</span>
+                  <button
+                    type="button"
+                    className="dsh-sp-exp-ref-btn"
+                    title={t('referenceFile')}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      void copyReference([entry.path], entry.path)
+                    }}
+                  >
+                    {copiedPath === entry.path ? '✓' : '@'}
+                  </button>
+                </div>
+              )
+            })}
           </>
         )}
 
@@ -581,36 +726,42 @@ export function ExplorerPanel({ sessionId, onOpenFile }: ExplorerPanelProps): Re
                 <span className="dsh-sp-exp-tile-name">{t('viewUp')}</span>
               </div>
             )}
-            {sortedEntries.map((entry) => (
-              <div
-                key={entry.path}
-                className="dsh-sp-exp-tile"
-                data-exp-row={entry.path}
-                data-selected={selected.has(entry.path) ? 'true' : undefined}
-                role="option"
-                aria-selected={selected.has(entry.path)}
-                tabIndex={0}
-                draggable
-                onClick={(e) => handleSelectRow(e, entry)}
-                onDoubleClick={() => handleOpenEntry(entry)}
-                onContextMenu={(e) => openEntryMenu(e, entry)}
-                onDragStart={(e) => handleDragStart(e, entry)}
-              >
-                {entry.isDir ? <FolderSvg size={36} /> : <FileSvg size={36} />}
-                <span className="dsh-sp-exp-tile-name">{entry.name}</span>
-                <button
-                  type="button"
-                  className="dsh-sp-exp-ref-btn"
-                  title={t('referenceFile')}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    void copyReference([entry.path], entry.path)
-                  }}
+            {sortedEntries.map((entry) => {
+              const triggerProps = entryContextTriggerProps(entry, (e) => {
+                if (e.key === 'Enter') handleOpenEntry(entry)
+              })
+              return (
+                <div
+                  key={entry.path}
+                  className="dsh-sp-exp-tile"
+                  data-exp-row={entry.path}
+                  data-selected={selected.has(entry.path) ? 'true' : undefined}
+                  role="option"
+                  aria-selected={selected.has(entry.path)}
+                  draggable
+                  {...triggerProps}
+                  onClick={(e) => handleSelectRow(e, entry)}
+                  onDoubleClick={() => handleOpenEntry(entry)}
+                  onDragStart={(e) => handleDragStart(e, entry)}
+                  onDragOver={entry.isDir ? handleOsFileDragOver : undefined}
+                  onDrop={entry.isDir ? (e) => handleOsFileDrop(e, entry.path) : undefined}
                 >
-                  {copiedPath === entry.path ? '✓' : '@'}
-                </button>
-              </div>
-            ))}
+                  {entry.isDir ? <FolderSvg size={36} /> : <FileSvg size={36} />}
+                  <span className="dsh-sp-exp-tile-name">{entry.name}</span>
+                  <button
+                    type="button"
+                    className="dsh-sp-exp-ref-btn"
+                    title={t('referenceFile')}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      void copyReference([entry.path], entry.path)
+                    }}
+                  >
+                    {copiedPath === entry.path ? '✓' : '@'}
+                  </button>
+                </div>
+              )
+            })}
           </div>
         )}
 
@@ -629,6 +780,13 @@ export function ExplorerPanel({ sessionId, onOpenFile }: ExplorerPanelProps): Re
               onClick={() => void copyReference(Array.from(selected), '__batch__')}
             >
               {copiedPath === '__batch__' ? t('copied') : t('copyRefs')}
+            </button>
+            <button
+              type="button"
+              className="dsh-sp-exp-btn"
+              onClick={() => void handleDeletePaths(Array.from(selected))}
+            >
+              {t('deleteEntry')}
             </button>
             <button
               type="button"
@@ -662,6 +820,26 @@ export function ExplorerPanel({ sessionId, onOpenFile }: ExplorerPanelProps): Re
               >
                 {t('open')}
               </button>
+              {menu.entry.isDir && (
+                <>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="dsh-sp-exp-menu-item"
+                    onClick={() => void handleNewFile(menu.entry!.path)}
+                  >
+                    {t('newFile')}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="dsh-sp-exp-menu-item"
+                    onClick={() => void handleNewFolder(menu.entry!.path)}
+                  >
+                    {t('newFolder')}
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 role="menuitem"
@@ -673,6 +851,60 @@ export function ExplorerPanel({ sessionId, onOpenFile }: ExplorerPanelProps): Re
                 }}
               >
                 {t('referenceFile')}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="dsh-sp-exp-menu-item"
+                onClick={() => {
+                  const target = menu.entry!
+                  setMenu(null)
+                  void copyText(formatRelativePath(target.path, listing?.root), target.path)
+                }}
+              >
+                {t('copyRelativePath')}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="dsh-sp-exp-menu-item"
+                onClick={() => {
+                  const target = menu.entry!
+                  setMenu(null)
+                  void copyText(target.path, target.path)
+                }}
+              >
+                {t('copyAbsolutePath')}
+              </button>
+              {!menu.entry.isDir && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="dsh-sp-exp-menu-item"
+                  onClick={() => {
+                    const target = menu.entry!
+                    setMenu(null)
+                    triggerBrowserDownload(sessionId, target.path)
+                  }}
+                >
+                  {t('download')}
+                </button>
+              )}
+              <button
+                type="button"
+                role="menuitem"
+                className="dsh-sp-exp-menu-item"
+                onClick={() => void handleRenameEntry(menu.entry!)}
+              >
+                {t('renameEntry')}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="dsh-sp-exp-menu-item"
+                onClick={() => void handleDeletePaths([menu.entry!.path])}
+              >
+                {t('deleteEntry')}
               </button>
             </>
           ) : (

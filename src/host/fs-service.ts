@@ -1,7 +1,8 @@
 import { constants as fsConstants } from 'node:fs'
-import { lstat, mkdir, open, readdir, realpath, stat } from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { lstat, mkdir, open, readdir, realpath, rename, rm, stat } from 'node:fs/promises'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import {
+  MAX_DELETE_BATCH,
   MAX_JSON_BODY_BYTES,
   MAX_LIST_ENTRIES,
   MAX_SINGLE_UPLOAD_BYTES,
@@ -9,8 +10,10 @@ import {
   STAT_CONCURRENCY,
 } from '../shared/constants.js'
 import type {
+  ExplorerDeleteResponse,
   ExplorerEntry,
   ExplorerListResponse,
+  ExplorerRenameResponse,
   ExplorerUploadFileItem,
   ExplorerUploadResponse,
 } from '../shared/types.js'
@@ -79,6 +82,55 @@ export async function resolveConfinedDirectory(workspaceRoot: string, rawDir?: s
     throw new FsRouteError(400, 'Target is not a directory')
   }
   return { rootReal, targetReal }
+}
+
+/**
+ * Resolve an existing file, folder, or symlink strictly INSIDE `workspaceRoot`
+ * (never the workspace root itself). Uses `realpath` on the parent directory
+ * and `lstat` on the leaf so symlinks are never silently followed outside root.
+ */
+async function resolveConfinedExistingEntry(workspaceRoot: string, rawPath: string): Promise<{
+  rootReal: string
+  parentReal: string
+  entryPath: string
+  entryName: string
+  isDir: boolean
+  isSymbolicLink: boolean
+}> {
+  const rootReal = await realpath(workspaceRoot).catch(() => {
+    throw new FsRouteError(404, 'Workspace root not found')
+  })
+  const trimmed = typeof rawPath === 'string' ? rawPath.trim() : ''
+  if (trimmed === '' || trimmed.includes('\0')) {
+    throw new FsRouteError(400, 'Invalid target path')
+  }
+  const candidate = isAbsolute(trimmed) ? resolve(trimmed) : resolve(rootReal, trimmed)
+  if (candidate === rootReal) {
+    throw new FsRouteError(403, 'Cannot modify workspace root')
+  }
+  const parentReal = await realpath(dirname(candidate)).catch(() => {
+    throw new FsRouteError(404, 'Parent directory not found')
+  })
+  if (!isInsideRoot(rootReal, parentReal)) {
+    throw new FsRouteError(403, 'Path escapes workspace root')
+  }
+  const entryName = basename(candidate)
+  assertSafeSegment(entryName, 'entry name')
+  const entryPath = join(parentReal, entryName)
+  if (entryPath === rootReal) {
+    throw new FsRouteError(403, 'Cannot modify workspace root')
+  }
+  const info = await lstat(entryPath).catch(() => {
+    throw new FsRouteError(404, 'Target not found')
+  })
+  return {
+    rootReal,
+    parentReal,
+    entryPath,
+    entryName,
+    isDir: info.isDirectory(),
+    isSymbolicLink: info.isSymbolicLink(),
+  }
 }
 
 async function mapWithConcurrency<T, R>(
@@ -214,6 +266,88 @@ export async function createWorkspaceFile(workspaceRoot: string, rawDir: string 
     throw new FsRouteError(500, 'Failed to create file')
   }
   return dest
+}
+
+export async function renameWorkspaceEntry(
+  workspaceRoot: string,
+  rawPath: string,
+  newName: string,
+): Promise<ExplorerRenameResponse> {
+  const trimmedName = typeof newName === 'string' ? newName.trim() : ''
+  assertSafeSegment(trimmedName, 'new name')
+  const entry = await resolveConfinedExistingEntry(workspaceRoot, rawPath)
+  const destPath = join(entry.parentReal, trimmedName)
+  if (destPath === entry.entryPath) {
+    return { oldPath: entry.entryPath, newPath: destPath }
+  }
+  const existing = await lstat(destPath).catch(() => null)
+  if (existing !== null) {
+    throw new FsRouteError(409, 'Target name already exists')
+  }
+  try {
+    await rename(entry.entryPath, destPath)
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code
+    if (code === 'EEXIST') throw new FsRouteError(409, 'Target name already exists')
+    throw new FsRouteError(500, 'Failed to rename entry')
+  }
+  return { oldPath: entry.entryPath, newPath: destPath }
+}
+
+export async function deleteWorkspaceEntries(
+  workspaceRoot: string,
+  rawPaths: readonly string[],
+): Promise<ExplorerDeleteResponse> {
+  if (!Array.isArray(rawPaths) || rawPaths.length === 0) {
+    throw new FsRouteError(400, 'No paths provided')
+  }
+  if (rawPaths.length > MAX_DELETE_BATCH) {
+    throw new FsRouteError(400, `Too many paths (max ${MAX_DELETE_BATCH})`)
+  }
+  const resolved: Array<{ readonly entryPath: string; readonly isDir: boolean }> = []
+  const seen = new Set<string>()
+  for (const p of rawPaths) {
+    if (typeof p !== 'string') throw new FsRouteError(400, 'Each path must be a string')
+    const entry = await resolveConfinedExistingEntry(workspaceRoot, p)
+    if (seen.has(entry.entryPath)) continue
+    seen.add(entry.entryPath)
+    resolved.push({ entryPath: entry.entryPath, isDir: entry.isDir })
+  }
+
+  const deleted: string[] = []
+  for (const item of resolved) {
+    try {
+      await rm(item.entryPath, { recursive: item.isDir, force: false })
+      deleted.push(item.entryPath)
+    } catch {
+      throw new FsRouteError(500, `Failed to delete ${basename(item.entryPath)}`)
+    }
+  }
+  return { deleted, count: deleted.length }
+}
+
+export async function resolveWorkspaceFileForDownload(
+  workspaceRoot: string,
+  rawPath: string,
+): Promise<{ readonly filePath: string; readonly fileName: string; readonly size: number }> {
+  const entry = await resolveConfinedExistingEntry(workspaceRoot, rawPath)
+  const targetReal = await realpath(entry.entryPath).catch(() => {
+    throw new FsRouteError(404, 'File not found')
+  })
+  if (!isInsideRoot(entry.rootReal, targetReal)) {
+    throw new FsRouteError(403, 'Path escapes workspace root')
+  }
+  const info = await stat(targetReal).catch(() => {
+    throw new FsRouteError(404, 'File not found')
+  })
+  if (!info.isFile()) {
+    throw new FsRouteError(400, 'Only regular files can be downloaded')
+  }
+  return {
+    filePath: targetReal,
+    fileName: entry.entryName,
+    size: info.size,
+  }
 }
 
 /**
