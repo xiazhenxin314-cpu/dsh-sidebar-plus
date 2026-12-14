@@ -1,0 +1,123 @@
+const EN = {
+  terminal: 'Terminal',
+  terminalDesc: 'Enhanced shell with PuTTY copy/paste & Ctrl+C SIGINT',
+  loading: 'Loading…',
+  disconnected: 'Disconnected',
+  terminalConnectFailed: 'Unable to connect to terminal',
+  terminalGone: 'This terminal session has ended.',
+  terminalNew: 'New terminal',
+  terminalRetry: 'Retry',
+  terminalReadonly: 'Controlled by another window',
+  terminalTakeControl: 'Take control',
+  terminalError: 'Terminal error',
+  terminalShellMenu: 'Select shell',
+  terminalShellEmpty: 'No shells available',
+  rename: 'Rename terminal',
+  copy: 'Copy',
+  paste: 'Paste',
+  clear: 'Clear',
+  reconnect: 'Reconnect',
+  copied: 'Copied',
+  pastePrompt: 'Paste text here (Ctrl+V / Cmd+V):',
+  cancel: 'Cancel',
+  send: 'Send',
+  explorer: 'Windows Explorer',
+  explorerDesc: 'Tree, Details List & Large Icons file browser',
+  viewTree: 'Tree',
+  viewList: 'Details',
+  viewIcons: 'Icons',
+  viewColName: 'Name',
+  viewColType: 'Type',
+  viewColSize: 'Size',
+  viewColMtime: 'Date modified',
+  viewTypeFolder: 'Folder',
+  viewTypeFile: 'File',
+  viewEmpty: 'This folder is empty.',
+  viewUp: '.. (Up one level)',
+  brokenSymlink: 'Broken symbolic link',
+  filesTruncated: 'Directory listing truncated to first 2,000 items.',
+  referenceFile: 'Copy @ reference',
+  newFolder: 'New Folder',
+  newFile: 'New File',
+  uploadFiles: 'Upload Files',
+  uploadFolder: 'Upload Folder',
+  refresh: 'Refresh',
+  showHidden: 'Hidden',
+  selectedCount: 'selected',
+  copyRefs: 'Copy @ refs',
+  clearSelection: 'Clear',
+  promptFolderName: 'New folder name:',
+  promptFileName: 'New file name:',
+  open: 'Open',
+} as const
+
+const ZH: Record<keyof typeof EN, string> = {
+  terminal: '终端',
+  terminalDesc: '增强终端（PuTTY 右键复制/粘贴、裸 Ctrl+C 中断）',
+  loading: '加载中…',
+  disconnected: '连接已断开',
+  terminalConnectFailed: '无法连接到终端',
+  terminalGone: '该终端会话已结束。',
+  terminalNew: '新建终端',
+  terminalRetry: '重试',
+  terminalReadonly: '当前由其他窗口控制',
+  terminalTakeControl: '接管控制',
+  terminalError: '终端错误',
+  terminalShellMenu: '选择 Shell',
+  terminalShellEmpty: '暂无可用 Shell',
+  rename: '重命名终端',
+  copy: '复制',
+  paste: '粘贴',
+  clear: '清屏',
+  reconnect: '重连',
+  copied: '已复制',
+  pastePrompt: '在此粘贴文本（Ctrl+V / Cmd+V）：',
+  cancel: '取消',
+  send: '发送',
+  explorer: 'Windows 资源管理器',
+  explorerDesc: '树形、详细信息与大图标文件浏览',
+  viewTree: '树形',
+  viewList: '详细信息',
+  viewIcons: '大图标',
+  viewColName: '名称',
+  viewColType: '类型',
+  viewColSize: '大小',
+  viewColMtime: '修改日期',
+  viewTypeFolder: '文件夹',
+  viewTypeFile: '文件',
+  viewEmpty: '此文件夹为空。',
+  viewUp: '..（返回上级）',
+  brokenSymlink: '无效符号链接',
+  filesTruncated: '目录项过多，仅显示前 2,000 项。',
+  referenceFile: '复制 @ 引用',
+  newFolder: '新建文件夹',
+  newFile: '新建文件',
+  uploadFiles: '上传文件',
+  uploadFolder: '上传文件夹',
+  refresh: '刷新',
+  showHidden: '隐藏项',
+  selectedCount: '项已选',
+  copyRefs: '批量复制 @ 引用',
+  clearSelection: '取消选择',
+  promptFolderName: '请输入新文件夹名称：',
+  promptFileName: '请输入新文件名称：',
+  open: '打开',
+}
+
+export type CopyKey = keyof typeof EN
+
+function isZhLocale(): boolean {
+  if (typeof document !== 'undefined') {
+    const htmlLang = document.documentElement?.lang ?? ''
+    if (htmlLang.toLowerCase().startsWith('zh')) return true
+    if (htmlLang.toLowerCase().startsWith('en')) return false
+  }
+  if (typeof navigator !== 'undefined' && typeof navigator.language === 'string') {
+    return navigator.language.toLowerCase().startsWith('zh')
+  }
+  return false
+}
+
+export function t(key: CopyKey): string {
+  return isZhLocale() ? ZH[key] : EN[key]
+}
