@@ -9,6 +9,11 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react'
+import {
+  FileTypeIcon,
+  IconFolderCloseRegular,
+  IconFolderOpenRegular,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ExplorerEntry, ExplorerListResponse } from '../../../shared/types'
 import type { ContextMenuTriggerPropsLike, InputActionsLike, UseContextMenuLike } from '../../runtime/client-types'
 import { t } from '../../runtime/locales'
@@ -72,35 +77,6 @@ export function ExplorerGlyph({ size = 18 }: { size?: number }): ReactNode {
         strokeWidth="1.7"
         strokeLinejoin="round"
       />
-    </svg>
-  )
-}
-
-function FolderSvg({ size }: { size: number }): ReactNode {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d="M3 6.5C3 5.4 3.9 4.5 5 4.5H9.5L11.5 7H19C20.1 7 21 7.9 21 9V17.5C21 18.6 20.1 19.5 19 19.5H5C3.9 19.5 3 18.6 3 17.5V6.5Z"
-        fill="#60A5FA"
-        fillOpacity="0.22"
-        stroke="#60A5FA"
-        strokeWidth="1.6"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
-
-function FileSvg({ size }: { size: number }): ReactNode {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d="M6 3.5H14L18.5 8V20.5H6V3.5Z"
-        stroke="#94A3B8"
-        strokeWidth="1.6"
-        strokeLinejoin="round"
-      />
-      <path d="M14 3.5V8H18.5" stroke="#94A3B8" strokeWidth="1.6" strokeLinejoin="round" />
     </svg>
   )
 }
@@ -540,7 +516,11 @@ export function ExplorerPanel({ sessionId, useContextMenu, inputActions, onOpenF
             >
               {entry.isDir ? (children ? '▾' : '▸') : ''}
             </span>
-            {entry.isDir ? <FolderSvg size={15} /> : <FileSvg size={15} />}
+            {entry.isDir
+              ? children
+                ? <IconFolderOpenRegular size={15} />
+                : <IconFolderCloseRegular size={15} />
+              : <FileTypeIcon path={entry.name} size={15} />}
             <span className="dsh-sp-exp-cell" style={{ flex: 1 }}>{entry.name}</span>
             <button
               type="button"
@@ -717,7 +697,9 @@ export function ExplorerPanel({ sessionId, useContextMenu, inputActions, onOpenF
                   onDrop={entry.isDir ? (e) => handleOsFileDrop(e, entry.path) : undefined}
                 >
                   <span className="dsh-sp-exp-name">
-                    {entry.isDir ? <FolderSvg size={15} /> : <FileSvg size={15} />}
+                    {entry.isDir
+                      ? <IconFolderCloseRegular size={15} />
+                      : <FileTypeIcon path={entry.name} size={15} />}
                     <span className="dsh-sp-exp-cell">{entry.name}</span>
                   </span>
                   <span className="dsh-sp-exp-cell">{formatTypeLabel(entry)}</span>
@@ -775,7 +757,9 @@ export function ExplorerPanel({ sessionId, useContextMenu, inputActions, onOpenF
                   onDragOver={entry.isDir ? handleOsFileDragOver : undefined}
                   onDrop={entry.isDir ? (e) => handleOsFileDrop(e, entry.path) : undefined}
                 >
-                  {entry.isDir ? <FolderSvg size={36} /> : <FileSvg size={36} />}
+                  {entry.isDir
+                    ? <IconFolderCloseRegular size={36} />
+                    : <FileTypeIcon path={entry.name} size={36} />}
                   <span className="dsh-sp-exp-tile-name">{entry.name}</span>
                   <button
                     type="button"

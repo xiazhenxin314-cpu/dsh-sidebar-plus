@@ -319,7 +319,13 @@ describe('adversarial regression tests', () => {
   it('enforces strict DSH runtime externals allowlist in built lib/client.js', async () => {
     const code = await readFile(join(process.cwd(), 'lib/client.js'), 'utf8')
     const reqs = Array.from(new Set(code.match(/require\(["'][^"']+["']\)/g) ?? []))
-    const allowed = new Set(['require("react")', 'require("react/jsx-runtime")', 'require("react/jsx-dev-runtime")'])
+    // Host-provided modules only: the client loader resolves these at runtime.
+    const allowed = new Set([
+      'require("react")',
+      'require("react/jsx-runtime")',
+      'require("react/jsx-dev-runtime")',
+      'require("@deepseek-ai/dsh-client-ui-primitives/client")',
+    ])
     for (const r of reqs) {
       expect(allowed.has(r)).toBe(true)
     }

@@ -11,6 +11,7 @@ const DSH_EXTERNALS = [
   'react-dom',
   'react-dom/client',
   '@deepseek-ai/cordis',
+  '@deepseek-ai/dsh-client-ui-primitives/client',
 ]
 
 export default defineConfig({
