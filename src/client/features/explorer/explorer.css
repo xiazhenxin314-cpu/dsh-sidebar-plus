@@ -1,24 +1,33 @@
+/*
+ * 目录面板样式。
+ * 逐条对齐参照 dsh-better-sidebar/src/client/explorer/explorer.module.css，
+ * 让两个插件看起来是同一套 UI。颜色一律走 DSH 的 --dsw-alias-* / --ds-* token，
+ * 并保留原文件已有的 fallback 值。类名前缀 dsh-sp-exp-* 不变。
+ */
+
+/* 参照 .explorer（10-15）：面板撑满、纵向排列。
+   参照不画背景，交给宿主侧栏表面，这里同样不再画。 */
 .dsh-sp-exp-root {
   display: flex;
   flex-direction: column;
+  flex: 1;
   width: 100%;
   height: 100%;
   min-height: 0;
-  background: var(--dsw-alias-bg-primary, #111827);
-  color: var(--dsw-alias-text-primary, #e5e7eb);
+  color: var(--dsw-alias-label-primary, #e5e7eb);
   font-size: 12px;
   position: relative;
   user-select: none;
 }
 
+/* 参照 .editorTreeSearch（292-299）：面板顶部控制条 6px 8px + 1px 下边线 */
 .dsh-sp-exp-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
   padding: 6px 8px;
-  border-bottom: 1px solid var(--dsw-alias-border-subtle, rgba(148, 163, 184, 0.2));
-  background: var(--dsw-alias-bg-secondary, rgba(15, 23, 42, 0.4));
+  border-bottom: 1px solid var(--dsw-alias-border-l1, rgba(148, 163, 184, 0.2));
   flex-shrink: 0;
   flex-wrap: wrap;
 }
@@ -29,65 +38,81 @@
   gap: 4px;
 }
 
+/* 参照 .explorerRef（212-224）：20px 高胶囊小控件 */
 .dsh-sp-exp-btn {
   appearance: none;
-  border: 1px solid var(--dsw-alias-border-subtle, rgba(148, 163, 184, 0.25));
-  background: transparent;
-  color: inherit;
-  border-radius: 5px;
-  padding: 2px 7px;
-  font-size: 11px;
-  line-height: 18px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--dsw-alias-border-l1, rgba(148, 163, 184, 0.25));
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-layer-2, #1e293b);
+  color: var(--dsw-alias-label-tertiary, #94a3b8);
+  font: var(--dsw-font-xxxs-strong-11, 500 11px/14px system-ui);
+  white-space: nowrap;
   cursor: pointer;
 }
 
+/* 参照 .explorerRef:hover（226-229） */
 .dsh-sp-exp-btn:hover {
-  background: var(--dsw-alias-bg-hover, rgba(148, 163, 184, 0.16));
+  background: var(--dsw-alias-interactive-bg-hover, rgba(148, 163, 184, 0.16));
+  color: var(--dsw-alias-label-primary, #e5e7eb);
 }
 
-.dsh-sp-exp-btn[data-active="true"] {
-  background: var(--dsw-alias-bg-selected, rgba(56, 189, 248, 0.22));
-  border-color: var(--dsw-alias-accent, #38bdf8);
+/* 参照 .explorerRowSelected（50-52）：激活态用 active 填充 */
+.dsh-sp-exp-btn[data-active='true'] {
+  background: var(--dsw-alias-interactive-bg-active, rgba(56, 189, 248, 0.22));
+  color: var(--dsw-alias-label-primary, #e5e7eb);
 }
 
+/* 路径条：参照里无对应元素，沿用 .editorSearchHint 的次级墨色与 1px 下边线 */
 .dsh-sp-exp-pathbar {
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 4px 8px;
-  font-size: 11px;
-  color: var(--dsw-alias-text-secondary, #94a3b8);
-  border-bottom: 1px solid var(--dsw-alias-border-subtle, rgba(148, 163, 184, 0.14));
+  font: var(--dsw-font-xxs-12, 12px/18px system-ui);
+  color: var(--dsw-alias-label-tertiary, #94a3b8);
+  border-bottom: 1px solid var(--dsw-alias-border-l1, rgba(148, 163, 184, 0.14));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
+/* 参照 .explorerBody（17-23）：滚动区 4px 8px 8px，横向不滚 */
 .dsh-sp-exp-body {
   flex: 1;
   min-height: 0;
-  overflow: auto;
-  padding: 4px 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 4px 8px 8px;
 }
 
+/* 表头：参照只有树，没有表格。列宽沿用原有 5 列网格，
+   配色与字号对齐参照的 28px 行 + 三级墨色。 */
 .dsh-sp-exp-head,
 .dsh-sp-exp-row {
   display: grid;
   grid-template-columns: minmax(120px, 1.8fr) minmax(70px, 0.8fr) 68px 112px 30px;
   align-items: center;
   gap: 6px;
-  padding: 4px 8px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0 8px;
 }
 
 .dsh-sp-exp-head {
   position: sticky;
   top: 0;
   z-index: 2;
-  background: var(--dsw-alias-bg-secondary, #1e293b);
-  border-bottom: 1px solid var(--dsw-alias-border-subtle, rgba(148, 163, 184, 0.2));
-  font-weight: 600;
-  font-size: 11px;
+  height: 28px;
+  background: var(--dsw-alias-bg-layer-2, #1e293b);
+  border-bottom: 1px solid var(--dsw-alias-border-l1, rgba(148, 163, 184, 0.2));
+  font: var(--dsw-font-xxxs-strong-11, 500 11px/14px system-ui);
+  color: var(--dsw-alias-label-tertiary, #94a3b8);
 }
 
 .dsh-sp-exp-head-btn {
@@ -105,28 +130,56 @@
   width: 100%;
 }
 
-.dsh-sp-exp-row {
-  cursor: pointer;
-  border-radius: 4px;
-  margin: 0 4px;
+/* 参照 .openWithPin:hover（568-571）：表头按钮悬浮提级到主墨色 */
+.dsh-sp-exp-head-btn:hover {
+  color: var(--dsw-alias-label-primary, #e5e7eb);
 }
 
-.dsh-sp-exp-row:hover {
-  background: var(--dsw-alias-bg-hover, rgba(148, 163, 184, 0.12));
-}
-
-.dsh-sp-exp-row[data-selected="true"] {
-  background: var(--dsw-alias-bg-selected, rgba(56, 189, 248, 0.22));
-}
-
-.dsh-sp-exp-row[data-hidden="true"] {
-  opacity: 0.65;
-}
-
+/* 参照 .explorerName（109-114）：文本省略 */
 .dsh-sp-exp-cell {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 参照 .explorerRow（25-44）：28px 行高、0 8px 内衬、4px 圆角、xxs 字体 */
+.dsh-sp-exp-row {
+  position: relative;
+  height: 28px;
+  border-radius: 4px;
+  font: var(--dsw-font-xxs-12, 12px/18px system-ui);
+  color: var(--dsw-alias-label-primary, #e5e7eb);
+  cursor: pointer;
+  white-space: nowrap;
+  animation: dsh-sp-row-in 150ms var(--ds-ease-in-out, ease-in-out);
+}
+
+/* 参照 .explorerRow:hover（46-48） */
+.dsh-sp-exp-row:hover {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(148, 163, 184, 0.12));
+}
+
+/* 参照 .explorerRowSelected（50-52） */
+.dsh-sp-exp-row[data-selected='true'] {
+  background: var(--dsw-alias-interactive-bg-active, rgba(56, 189, 248, 0.22));
+}
+
+/* 参照 .explorerRowSelected::before（54-63）：左侧 2px 选中条 */
+.dsh-sp-exp-row[data-selected='true']::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--dsw-alias-state-business-primary, #38bdf8);
+}
+
+/* 参照 .explorerHidden（96-98）：隐藏项整体压暗 */
+.dsh-sp-exp-row[data-hidden='true'] {
+  opacity: 0.45;
 }
 
 .dsh-sp-exp-name {
@@ -136,31 +189,53 @@
   min-width: 0;
 }
 
+/* 树行：与参照 .explorerRow 同一套行度量；缩进由 DOM 的 paddingLeft 给出 */
 .dsh-sp-exp-tree-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 8px;
-  margin: 0 4px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
   border-radius: 4px;
+  font: var(--dsw-font-xxs-12, 12px/18px system-ui);
+  color: var(--dsw-alias-label-primary, #e5e7eb);
+  white-space: nowrap;
   cursor: pointer;
+  animation: dsh-sp-row-in 150ms var(--ds-ease-in-out, ease-in-out);
 }
 
 .dsh-sp-exp-tree-row:hover {
-  background: var(--dsw-alias-bg-hover, rgba(148, 163, 184, 0.12));
+  background: var(--dsw-alias-interactive-bg-hover, rgba(148, 163, 184, 0.12));
 }
 
-.dsh-sp-exp-tree-row[data-selected="true"] {
-  background: var(--dsw-alias-bg-selected, rgba(56, 189, 248, 0.22));
+.dsh-sp-exp-tree-row[data-selected='true'] {
+  background: var(--dsw-alias-interactive-bg-active, rgba(56, 189, 248, 0.22));
 }
 
+.dsh-sp-exp-tree-row[data-selected='true']::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--dsw-alias-state-business-primary, #38bdf8);
+}
+
+/* 大图标网格：参照无此模式，保留我方布局，只把配色换成参照的 token。
+   内衬交给 .dsh-sp-exp-body，这里不再叠加。 */
 .dsh-sp-exp-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));
   gap: 8px;
-  padding: 8px;
+  padding: 0;
 }
 
+/* 磁贴沿用参照的卡片语言：8px 圆角 + hover/选中填充 */
 .dsh-sp-exp-tile {
   position: relative;
   display: flex;
@@ -168,22 +243,24 @@
   align-items: center;
   gap: 6px;
   padding: 10px 6px 8px;
-  border-radius: 6px;
+  border-radius: 8px;
+  color: var(--dsw-alias-label-primary, #e5e7eb);
   cursor: pointer;
   text-align: center;
 }
 
 .dsh-sp-exp-tile:hover {
-  background: var(--dsw-alias-bg-hover, rgba(148, 163, 184, 0.12));
+  background: var(--dsw-alias-interactive-bg-hover, rgba(148, 163, 184, 0.12));
 }
 
-.dsh-sp-exp-tile[data-selected="true"] {
-  background: var(--dsw-alias-bg-selected, rgba(56, 189, 248, 0.22));
+.dsh-sp-exp-tile[data-selected='true'] {
+  background: var(--dsw-alias-interactive-bg-active, rgba(56, 189, 248, 0.22));
 }
 
 .dsh-sp-exp-tile-name {
-  font-size: 11px;
-  line-height: 1.3;
+  width: 100%;
+  font: var(--dsw-font-xxs-12, 12px/18px system-ui);
+  color: var(--dsw-alias-label-secondary, #94a3b8);
   word-break: break-word;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -191,77 +268,151 @@
   overflow: hidden;
 }
 
+/* 参照 .explorerRef（212-224）+.explorerAction（244-252）：
+   行内小胶囊，默认隐藏，行 hover/focus 才出现。 */
 .dsh-sp-exp-ref-btn {
   appearance: none;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--dsw-alias-text-secondary, #94a3b8);
-  border-radius: 4px;
-  width: 24px;
-  height: 22px;
-  font-size: 11px;
+  box-sizing: border-box;
+  flex: none;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--dsw-alias-border-l1, rgba(148, 163, 184, 0.25));
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-layer-2, #1e293b);
+  color: var(--dsw-alias-label-tertiary, #94a3b8);
+  font: var(--dsw-font-xxxs-strong-11, 500 11px/14px system-ui);
   cursor: pointer;
 }
 
+/* 参照 .explorerRef:hover（226-229） */
 .dsh-sp-exp-ref-btn:hover {
-  color: inherit;
-  background: var(--dsw-alias-bg-hover, rgba(148, 163, 184, 0.2));
+  background: var(--dsw-alias-interactive-bg-hover, rgba(148, 163, 184, 0.2));
+  color: var(--dsw-alias-label-primary, #e5e7eb);
 }
 
+/* 参照 .explorerRow:hover .explorerRef（231-234）：在行/磁贴上才出现 */
+.dsh-sp-exp-row:hover .dsh-sp-exp-ref-btn,
+.dsh-sp-exp-row:focus-within .dsh-sp-exp-ref-btn,
+.dsh-sp-exp-tree-row:hover .dsh-sp-exp-ref-btn,
+.dsh-sp-exp-tree-row:focus-within .dsh-sp-exp-ref-btn,
+.dsh-sp-exp-tile:hover .dsh-sp-exp-ref-btn,
+.dsh-sp-exp-tile:focus-within .dsh-sp-exp-ref-btn {
+  display: inline-flex;
+}
+
+/* 磁贴上的引用按钮钉在右上角 */
 .dsh-sp-exp-tile .dsh-sp-exp-ref-btn {
   position: absolute;
   top: 4px;
   right: 4px;
+  margin-left: 0;
 }
 
-.dsh-sp-exp-empty,
-.dsh-sp-exp-error {
-  padding: 16px 12px;
+/* 参照 .explorerEmpty（264-269）：16px 内衬、居中、三级墨色 */
+.dsh-sp-exp-empty {
+  padding: 16px;
+  font: var(--dsw-font-xxs-12, 12px/18px system-ui);
+  color: var(--dsw-alias-label-tertiary, #94a3b8);
   text-align: center;
-  color: var(--dsw-alias-text-secondary, #94a3b8);
 }
 
+/* 参照 .explorerActionError（140-151）：1px 错误色边框 + 8px 圆角卡片 */
 .dsh-sp-exp-error {
-  color: #f87171;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--dsw-alias-state-error-primary, #f87171);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-1, #111827);
+  font: var(--dsw-font-xxs-12, 12px/18px system-ui);
+  color: var(--dsw-alias-state-error-primary, #f87171);
+  overflow-wrap: anywhere;
 }
 
+/* 参照 .explorerSelectionBar（161-175）：贴底 28px 选中条 */
 .dsh-sp-exp-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 6px 10px;
-  border-top: 1px solid var(--dsw-alias-border-subtle, rgba(148, 163, 184, 0.2));
-  background: var(--dsw-alias-bg-secondary, rgba(15, 23, 42, 0.55));
+  gap: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 28px;
+  /* 参照的选中条在滚动区内部、靠 body 的 8px 内衬；我方它在滚动区之外，
+     所以用 margin 补出同一圈内衬 */
+  margin: 4px 8px 8px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--dsw-alias-bg-layer-2, rgba(15, 23, 42, 0.55));
+  font: var(--dsw-font-xxs-strong-12, 500 12px/18px system-ui);
+  color: var(--dsw-alias-label-secondary, #94a3b8);
   flex-shrink: 0;
 }
 
+/* 右键菜单：参照浮动卡片语言（.uploadOverlayCard 460-471） */
 .dsh-sp-exp-menu {
   position: fixed;
   min-width: 165px;
   padding: 4px;
-  border-radius: 6px;
-  background: var(--dsw-alias-bg-elevated, #1e293b);
-  border: 1px solid var(--dsw-alias-border-subtle, rgba(148, 163, 184, 0.3));
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2, #1e293b);
+  border: 1px solid var(--dsw-alias-border-l2, rgba(148, 163, 184, 0.3));
+  box-shadow: var(--dsw-shadow-lv3, 0 10px 28px rgba(0, 0, 0, 0.4));
   z-index: 9999;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
+/* 菜单行：参照 .openWithLabel 的行度量 + 28px 行高 */
 .dsh-sp-exp-menu-item {
   appearance: none;
   border: none;
   background: transparent;
-  color: inherit;
+  color: var(--dsw-alias-label-primary, #e5e7eb);
   text-align: left;
-  padding: 6px 10px;
+  height: 28px;
+  padding: 0 8px;
   border-radius: 4px;
-  font-size: 12px;
+  font: var(--dsw-font-xxs-12, 12px/18px system-ui);
   cursor: pointer;
 }
 
 .dsh-sp-exp-menu-item:hover {
-  background: var(--dsw-alias-bg-hover, rgba(148, 163, 184, 0.2));
+  background: var(--dsw-alias-interactive-bg-hover, rgba(148, 163, 184, 0.2));
+}
+
+/* 参照 .explorerRow:focus-visible（579-583）：2px 焦点环 */
+.dsh-sp-exp-row:focus-visible,
+.dsh-sp-exp-tree-row:focus-visible,
+.dsh-sp-exp-tile:focus-visible,
+.dsh-sp-exp-btn:focus-visible,
+.dsh-sp-exp-ref-btn:focus-visible {
+  outline: 2px solid var(--dsw-alias-interactive-bg-hover-accent, rgba(56, 189, 248, 0.6));
+  outline-offset: -1px;
+}
+
+/* 参照 @keyframes dsh-row-in（260-262） */
+@keyframes dsh-sp-row-in {
+  from { opacity: 0; }
+}
+
+/* 参照 prefers-reduced-motion（585-590）：关掉行入场动画 */
+@media (prefers-reduced-motion: reduce) {
+  .dsh-sp-exp-row,
+  .dsh-sp-exp-tree-row {
+    transition: none;
+    animation: none;
+  }
 }

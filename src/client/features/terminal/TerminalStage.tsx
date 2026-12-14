@@ -26,7 +26,18 @@ export interface TerminalStageProps {
 
 const DEFAULT_FONT_STACK = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace'
 
-function readHostThemeAndFont(): { theme: ITheme; fontSize: number; fontFamily: string } {
+/** 沿祖先链找第一个非透明的实际底色，避免 xterm 自绘一块与主题相反的深色 */
+function resolveSurfaceBackground(start: Element | null, fallback: string): string {
+  let node: Element | null = start
+  while (node) {
+    const bg = window.getComputedStyle(node).backgroundColor
+    if (bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)') return bg
+    node = node.parentElement
+  }
+  return fallback
+}
+
+function readHostThemeAndFont(host: Element | null = null): { theme: ITheme; fontSize: number; fontFamily: string } {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
     return {
       theme: { background: '#111827', foreground: '#e5e7eb', cursor: '#38bdf8' },
@@ -46,10 +57,16 @@ function readHostThemeAndFont(): { theme: ITheme; fontSize: number; fontFamily: 
     readVar('--dsh-font-family-code') ||
     DEFAULT_FONT_STACK
 
-  const background = readVar('--dsw-alias-bg-primary') || '#111827'
-  const foreground = readVar('--dsw-alias-text-primary') || '#e5e7eb'
-  const cursor = readVar('--dsw-alias-accent') || '#38bdf8'
-  const selectionBackground = readVar('--dsw-alias-bg-selected') || 'rgba(56, 189, 248, 0.3)'
+  // 只认宿主真实存在的 token；背景优先取祖先链上的实际底色，跟随外壳表面
+  const background =
+    resolveSurfaceBackground(host, '') || readVar('--dsw-alias-bg-layer-1') || '#ffffff'
+  const foreground =
+    (host ? window.getComputedStyle(host).color.trim() : '') ||
+    readVar('--dsw-alias-label-primary') ||
+    '#111827'
+  const cursor = foreground
+  const selectionBackground =
+    readVar('--dsw-alias-interactive-bg-active') || 'rgba(127, 127, 127, 0.3)'
 
   return {
     theme: { background, foreground, cursor, selectionBackground },
@@ -127,7 +144,7 @@ export function TerminalStage({ model, state, visible, label }: TerminalStagePro
   useEffect(() => {
     const container = hostRef.current
     if (!container) return
-    const { theme, fontSize, fontFamily } = readHostThemeAndFont()
+    const { theme, fontSize, fontFamily } = readHostThemeAndFont(container)
     const scrollback = state.environment?.scrollback ?? 5000
 
     const term = new Terminal({
@@ -189,7 +206,7 @@ export function TerminalStage({ model, state, visible, label }: TerminalStagePro
     const themeObserver =
       typeof MutationObserver === 'function'
         ? new MutationObserver(() => {
-            const next = readHostThemeAndFont()
+            const next = readHostThemeAndFont(container)
             term.options.theme = next.theme
             term.options.fontSize = next.fontSize
             term.options.fontFamily = next.fontFamily
