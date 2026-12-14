@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Sidebar Plus · Terminal Enhancement",
+    "description": "Enhanced right-sidebar terminal with PuTTY right-click copy/paste, Ctrl+C always SIGINT, inline tab rename, mobile assist keys, and host theme sync."
+  }
+}

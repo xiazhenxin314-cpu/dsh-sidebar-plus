@@ -1,0 +1,98 @@
+{
+  "name": "@xiaoxia/dsh-sidebar-plus",
+  "version": "0.1.0",
+  "description": "Minimal-surface DSH plugin adding an enhanced right-sidebar terminal and a Windows-style file explorer as independently toggleable subpath modules.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./lib/host/index.js",
+  "types": "./lib/host/index.d.ts",
+  "icon": "./assets/icon.svg",
+  "engines": {
+    "node": ">=20.19.0",
+    "dsh": ">=0.2.3-alpha.4 <0.4.0"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": false,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ]
+    }
+  },
+  "exports": {
+    ".": {
+      "types": "./lib/host/index.d.ts",
+      "default": "./lib/host/index.js"
+    },
+    "./client": "./lib/client.js",
+    "./icon": "./assets/icon.svg",
+    "./locale/*.json": "./locale/*.json",
+    "./terminal": {
+      "types": "./lib/host/terminal.d.ts",
+      "default": "./lib/host/terminal.js"
+    },
+    "./terminal/icon": "./assets/icon-terminal.svg",
+    "./terminal/locale/*.json": "./locale/terminal/*.json",
+    "./explorer": {
+      "types": "./lib/host/explorer.d.ts",
+      "default": "./lib/host/explorer.js"
+    },
+    "./explorer/icon": "./assets/icon-explorer.svg",
+    "./explorer/locale/*.json": "./locale/explorer/*.json",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "assets",
+    "locale",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "scripts": {
+    "clean": "rm -rf lib",
+    "build:host": "tsc -p tsconfig.json",
+    "build:client": "tsdown --config tsdown.client.config.mjs",
+    "build": "pnpm run clean && pnpm run build:host && pnpm run build:client",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.client.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "^0.10.0",
+    "@xterm/xterm": "^5.5.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": ">=4.0.0",
+    "dsh-better-sidebar": ">=0.20.0",
+    "react": ">=18.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": {
+      "optional": true
+    },
+    "dsh-better-sidebar": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.0",
+    "react": "^19.1.0",
+    "tsdown": "^0.11.4",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.4"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xiazhenxin314-cpu/dsh-sidebar-plus.git"
+  }
+}

@@ -1,0 +1,10 @@
+- insert:
+    - id: sidebar-plus
+      name: '@xiaoxia/dsh-sidebar-plus'
+      config: {}
+    - id: sidebar-plus-terminal
+      name: '@xiaoxia/dsh-sidebar-plus/terminal'
+      config: {}
+    - id: sidebar-plus-explorer
+      name: '@xiaoxia/dsh-sidebar-plus/explorer'
+      config: {}
