@@ -349,6 +349,14 @@ export function ExplorerPanel({ sessionId, useContextMenu, inputActions, onOpenF
     [expandedDirs, sessionId, includeHidden],
   )
 
+  const handleTreeActivate = useCallback(
+    (entry: ExplorerEntry) => {
+      if (entry.isDir) void toggleTreeDir(entry)
+      else onOpenFile(entry)
+    },
+    [toggleTreeDir, onOpenFile],
+  )
+
   const handleDragStart = useCallback(
     (event: DragEvent, entry: ExplorerEntry) => {
       const paths = selected.has(entry.path) ? Array.from(selected) : [entry.path]
@@ -495,7 +503,7 @@ export function ExplorerPanel({ sessionId, useContextMenu, inputActions, onOpenF
     entries.map((entry) => {
       const children = entry.isDir ? expandedDirs[entry.path] : undefined
       const triggerProps = entryContextTriggerProps(entry, (e) => {
-        if (e.key === 'Enter') handleOpenEntry(entry)
+        if (e.key === 'Enter') handleTreeActivate(entry)
       })
       return (
         <div key={entry.path}>
@@ -506,18 +514,29 @@ export function ExplorerPanel({ sessionId, useContextMenu, inputActions, onOpenF
             data-selected={selected.has(entry.path) ? 'true' : undefined}
             draggable
             {...triggerProps}
-            onClick={(e) => {
-              handleSelectRow(e, entry)
-              if (entry.isDir && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-                void toggleTreeDir(entry)
-              }
-            }}
-            onDoubleClick={() => handleOpenEntry(entry)}
+            onClick={(e) => handleSelectRow(e, entry)}
+            onDoubleClick={() => handleTreeActivate(entry)}
             onDragStart={(e) => handleDragStart(e, entry)}
             onDragOver={entry.isDir ? handleOsFileDragOver : undefined}
             onDrop={entry.isDir ? (e) => handleOsFileDrop(e, entry.path) : undefined}
           >
-            <span style={{ width: 12, textAlign: 'center', opacity: 0.7 }}>
+            <span
+              className="dsh-sp-exp-tree-twisty"
+              style={{
+                width: 12,
+                textAlign: 'center',
+                opacity: 0.7,
+                cursor: entry.isDir ? 'pointer' : undefined,
+              }}
+              onClick={
+                entry.isDir
+                  ? (e) => {
+                      e.stopPropagation()
+                      void toggleTreeDir(entry)
+                    }
+                  : undefined
+              }
+            >
               {entry.isDir ? (children ? '▾' : '▸') : ''}
             </span>
             {entry.isDir ? <FolderSvg size={15} /> : <FileSvg size={15} />}
@@ -821,7 +840,8 @@ export function ExplorerPanel({ sessionId, useContextMenu, inputActions, onOpenF
                 onClick={() => {
                   const target = menu.entry!
                   setMenu(null)
-                  handleOpenEntry(target)
+                  if (mode === 'tree') handleTreeActivate(target)
+                  else handleOpenEntry(target)
                 }}
               >
                 {t('open')}

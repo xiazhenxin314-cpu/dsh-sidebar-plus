@@ -18,7 +18,8 @@ Each feature is split into an independently toggleable subpath plugin inside DSH
 2. **Windows Explorer (`@xiaoxia/dsh-sidebar-plus/explorer`)**
    - Adds a Windows-style Explorer tab to the right sidebar (works standalone on DSH and opens files in `dsh-better-sidebar` when installed).
    - Three views: **Tree**, **Details List** (Name / Type / Size / Date Modified columns with folders-first sorting), and **Large Icons** grid.
-   - Single-directory flat navigation with up-one-level row, blank-area context menu (New Folder, New File, Upload Files, Upload Folder via `webkitdirectory`, Refresh).
+   - List and Icons views navigate one directory at a time with an up-one-level row; the Tree view keeps its root fixed and expands folders in place (double-click a folder or click its twisty).
+   - Blank-area context menu (New Folder, New File, Upload Files, Upload Folder via `webkitdirectory`, Refresh).
    - Multi-select (`Click`, `Ctrl/Cmd+Click`, `Shift+Click`), batch action footer, and `@` composer reference copy/drag.
 
 ## Development
