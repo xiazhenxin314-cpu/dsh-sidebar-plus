@@ -91,6 +91,19 @@ export interface SidebarRightTabEntryLike {
   readonly priority?: 'extension' | 'builtin' | 'fallback'
 }
 
+export interface SidebarRightTabSlotRecordLike {
+  inForce: {
+    readonly definition: SidebarRightTabEntryLike
+    readonly band: 'extension' | 'builtin' | 'fallback'
+    readonly [key: string]: unknown
+  }
+  shadowed?: {
+    readonly definition: SidebarRightTabEntryLike
+    readonly band: 'extension' | 'builtin' | 'fallback'
+    readonly [key: string]: unknown
+  }
+}
+
 export interface SidebarRightTabRegistryLike {
   register(definition: {
     readonly id: string
@@ -110,6 +123,9 @@ export interface SidebarRightTabRegistryLike {
   }): () => void
   entries?(): readonly SidebarRightTabEntryLike[]
   subscribe?(listener: () => void): () => void
+  readonly kinds?: Map<string, SidebarRightTabSlotRecordLike>
+  readonly ids?: Set<string>
+  refresh?(): void
 }
 
 export interface SidebarRightServiceLike {
@@ -150,6 +166,12 @@ export interface BetterSidebarServiceLike {
   }): () => void
 }
 
+export interface InputActionsLike {
+  captureInsertion?(): { readonly start: number; readonly end: number; readonly draftRev: number }
+  insertText?(text: string, span: { readonly start: number; readonly end: number; readonly draftRev: number }): boolean
+  insertQuote?(text: string, summary?: string): boolean
+}
+
 export type ContextMenuTargetLike =
   | { readonly kind: 'file'; readonly value: { readonly sessionId: string; readonly path: string } }
   | { readonly kind: 'directory'; readonly value: { readonly sessionId: string; readonly path: string } }
@@ -169,12 +191,20 @@ export interface ContextMenuBindingsLike {
 
 export type UseContextMenuLike = () => ContextMenuBindingsLike
 
+export interface ContextMenuIconLike {
+  readonly key: string
+  readonly src?: string
+}
+
 export interface ContextMenuActionLike {
   readonly id: string
   readonly label: string
+  readonly icon?: ContextMenuIconLike
   readonly disabled?: boolean
   readonly danger?: boolean
   readonly separatorBefore?: boolean
+  readonly failureLabel?: string
+  readonly children?: readonly ContextMenuActionLike[]
   readonly run?: () => void | Promise<void>
 }
 
@@ -188,6 +218,7 @@ export interface ContextMenusServiceLike {
       signal: AbortSignal,
     ): readonly ContextMenuActionLike[] | Promise<readonly ContextMenuActionLike[]>
   }): () => void
+  notify?(text: string, success?: boolean): void
 }
 
 export function getWebTerminals(ctx: ClientContextLike): WebTerminalsServiceLike | undefined {

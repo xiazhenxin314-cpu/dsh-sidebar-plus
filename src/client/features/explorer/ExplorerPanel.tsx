@@ -10,12 +10,14 @@ import {
   type ReactNode,
 } from 'react'
 import type { ExplorerEntry, ExplorerListResponse } from '../../../shared/types'
-import type { ContextMenuTriggerPropsLike, UseContextMenuLike } from '../../runtime/client-types'
+import type { ContextMenuTriggerPropsLike, InputActionsLike, UseContextMenuLike } from '../../runtime/client-types'
 import { t } from '../../runtime/locales'
 import {
   encodeBrowserFilesForUpload,
   fetchExplorerList,
+  insertReferenceToChat,
   recordSessionWorkspaceRoot,
+  registerSessionInputActions,
   requestCreateFile,
   requestCreateFolder,
   requestDeleteEntries,
@@ -23,6 +25,8 @@ import {
   requestUploadFiles,
   subscribeExplorerRefresh,
   triggerBrowserDownload,
+  triggerBrowserZipDownload,
+  triggerUploadToDir,
 } from './explorer-api'
 import {
   flatTypeOf,
@@ -45,6 +49,7 @@ import './explorer.css'
 export interface ExplorerPanelProps {
   readonly sessionId?: string
   readonly useContextMenu?: UseContextMenuLike
+  readonly inputActions?: InputActionsLike
   readonly onOpenFile: (entry: ExplorerEntry) => void
 }
 
@@ -114,7 +119,8 @@ function formatTypeLabel(entry: ExplorerEntry): string {
   return ext === '' ? t('viewTypeFile') : `${ext.toUpperCase()} ${t('viewTypeFile')}`
 }
 
-export function ExplorerPanel({ sessionId, useContextMenu, onOpenFile }: ExplorerPanelProps): ReactNode {
+export function ExplorerPanel({ sessionId, useContextMenu, inputActions, onOpenFile }: ExplorerPanelProps): ReactNode {
+  useEffect(() => registerSessionInputActions(sessionId, inputActions), [sessionId, inputActions])
   const nativeContextMenu = useContextMenu?.()
 
   const [mode, setMode] = useState<ExplorerViewMode>('list')
@@ -826,9 +832,13 @@ export function ExplorerPanel({ sessionId, useContextMenu, onOpenFile }: Explore
                     type="button"
                     role="menuitem"
                     className="dsh-sp-exp-menu-item"
-                    onClick={() => void handleNewFile(menu.entry!.path)}
+                    onClick={() => {
+                      const target = menu.entry!
+                      setMenu(null)
+                      triggerUploadToDir(sessionId, target.path)
+                    }}
                   >
-                    {t('newFile')}
+                    {t('uploadHere')}
                   </button>
                   <button
                     type="button"
@@ -837,6 +847,26 @@ export function ExplorerPanel({ sessionId, useContextMenu, onOpenFile }: Explore
                     onClick={() => void handleNewFolder(menu.entry!.path)}
                   >
                     {t('newFolder')}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="dsh-sp-exp-menu-item"
+                    onClick={() => void handleNewFile(menu.entry!.path)}
+                  >
+                    {t('newFile')}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="dsh-sp-exp-menu-item"
+                    onClick={() => {
+                      const target = menu.entry!
+                      setMenu(null)
+                      triggerBrowserZipDownload(sessionId, target.path)
+                    }}
+                  >
+                    {t('compressAndDownload')}
                   </button>
                 </>
               )}
@@ -847,10 +877,13 @@ export function ExplorerPanel({ sessionId, useContextMenu, onOpenFile }: Explore
                 onClick={() => {
                   const target = menu.entry!
                   setMenu(null)
-                  void copyReference([target.path], target.path)
+                  const atRef = formatAtReference(target.path, listing?.root)
+                  if (!insertReferenceToChat(sessionId, atRef)) {
+                    void copyReference([target.path], target.path)
+                  }
                 }}
               >
-                {t('referenceFile')}
+                {t('addToChat')}
               </button>
               <button
                 type="button"

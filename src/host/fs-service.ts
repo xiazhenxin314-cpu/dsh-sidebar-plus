@@ -1,5 +1,5 @@
 import { constants as fsConstants } from 'node:fs'
-import { lstat, mkdir, open, readdir, realpath, rename, rm, stat } from 'node:fs/promises'
+import { lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import {
   MAX_DELETE_BATCH,
@@ -7,8 +7,12 @@ import {
   MAX_LIST_ENTRIES,
   MAX_SINGLE_UPLOAD_BYTES,
   MAX_UPLOAD_FILES,
+  MAX_ZIP_BYTES,
+  MAX_ZIP_DEPTH,
+  MAX_ZIP_ENTRIES,
   STAT_CONCURRENCY,
 } from '../shared/constants.js'
+import { buildZipBuffer, type ZipInputEntry } from './zip-builder.js'
 import type {
   ExplorerDeleteResponse,
   ExplorerEntry,
@@ -457,4 +461,71 @@ export async function uploadWorkspaceFiles(
   }
 
   return { uploaded: uploadedPaths, count: uploadedPaths.length }
+}
+
+export async function createWorkspaceFolderZip(
+  workspaceRoot: string,
+  rawDir: string,
+): Promise<{ readonly buffer: Buffer; readonly fileName: string }> {
+  const { rootReal, targetReal } = await resolveConfinedDirectory(workspaceRoot, rawDir)
+  const folderName = basename(targetReal) || 'workspace'
+  const entries: ZipInputEntry[] = []
+  let totalBytes = 0
+
+  async function walk(currentDir: string, relPrefix: string, depth: number): Promise<void> {
+    if (depth > MAX_ZIP_DEPTH) {
+      throw new FsRouteError(413, `Folder nesting exceeds max depth (${MAX_ZIP_DEPTH})`)
+    }
+    const dirents = await readdir(currentDir, { withFileTypes: true }).catch(() => {
+      throw new FsRouteError(500, 'Failed to read directory for zip')
+    })
+    if (dirents.length === 0 && relPrefix !== '') {
+      if (entries.length >= MAX_ZIP_ENTRIES) {
+        throw new FsRouteError(413, `Archive exceeds maximum entry limit (${MAX_ZIP_ENTRIES})`)
+      }
+      entries.push({ name: `${relPrefix}/`, data: Buffer.alloc(0), isDir: true })
+      return
+    }
+
+    for (const dirent of dirents) {
+      if (dirent.isSymbolicLink()) continue
+      const fullPath = join(currentDir, dirent.name)
+      const entryRel = relPrefix === '' ? dirent.name : `${relPrefix}/${dirent.name}`
+
+      if (dirent.isDirectory()) {
+        const verified = await realpath(fullPath).catch(() => null)
+        if (!verified || !isInsideRoot(rootReal, verified)) continue
+        await walk(verified, entryRel, depth + 1)
+        continue
+      }
+
+      if (!dirent.isFile()) continue
+      if (entries.length >= MAX_ZIP_ENTRIES) {
+        throw new FsRouteError(413, `Archive exceeds maximum entry limit (${MAX_ZIP_ENTRIES})`)
+      }
+      const info = await lstat(fullPath).catch(() => null)
+      if (!info || info.isSymbolicLink() || !info.isFile()) continue
+      totalBytes += info.size
+      if (totalBytes > MAX_ZIP_BYTES) {
+        throw new FsRouteError(413, 'Folder exceeds 100 MB archive size limit')
+      }
+      const data = await readFile(fullPath)
+      entries.push({
+        name: entryRel,
+        data,
+        mtimeMs: info.mtimeMs,
+        isDir: false,
+      })
+    }
+  }
+
+  await walk(targetReal, folderName, 0)
+  if (entries.length === 0) {
+    entries.push({ name: `${folderName}/`, data: Buffer.alloc(0), isDir: true })
+  }
+
+  return {
+    buffer: buildZipBuffer(entries),
+    fileName: `${folderName}.zip`,
+  }
 }

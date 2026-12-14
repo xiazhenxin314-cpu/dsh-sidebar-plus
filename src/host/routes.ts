@@ -5,6 +5,7 @@ import {
   API_EXPLORER_CREATE_FILE_PATH,
   API_EXPLORER_DELETE_PATH,
   API_EXPLORER_DOWNLOAD_PATH,
+  API_EXPLORER_DOWNLOAD_ZIP_PATH,
   API_EXPLORER_LIST_PATH,
   API_EXPLORER_MKDIR_PATH,
   API_EXPLORER_PREFIX,
@@ -17,6 +18,7 @@ import type { ExplorerUploadFileItem } from '../shared/types.js'
 import {
   createWorkspaceFile,
   createWorkspaceFolder,
+  createWorkspaceFolderZip,
   deleteWorkspaceEntries,
   FsRouteError,
   listWorkspaceDirectory,
@@ -179,6 +181,31 @@ export function registerExplorerRoutes(ctx: HostContextLike): () => void {
         return sendJson(res, 400, { error: 'Invalid request URL' })
       }
       const pathname = parsedUrl.pathname
+
+      if (pathname === API_EXPLORER_DOWNLOAD_ZIP_PATH) {
+        if (req.method !== 'GET') return sendJson(res, 405, { error: 'Method not allowed' })
+        const sessionId = parsedUrl.searchParams.get('sessionId') ?? undefined
+        const targetPath = parsedUrl.searchParams.get('path') ?? ''
+        try {
+          const workspaceRoot = await resolveSessionWorkspaceRoot(ctx, sessionId)
+          const archive = await createWorkspaceFolderZip(workspaceRoot, targetPath)
+          res.writeHead(200, {
+            'content-type': 'application/zip',
+            'content-length': String(archive.buffer.length),
+            'content-disposition': contentDispositionHeader(archive.fileName),
+            'x-content-type-options': 'nosniff',
+            'cache-control': 'no-store',
+          })
+          res.end(archive.buffer)
+          return
+        } catch (error) {
+          if (error instanceof FsRouteError) {
+            return sendJson(res, error.status, { error: error.message })
+          }
+          logHostWarn(ctx, 'dsh-sidebar-plus: explorer zip download failed', error)
+          return sendJson(res, 500, { error: 'Internal filesystem error' })
+        }
+      }
 
       if (pathname === API_EXPLORER_DOWNLOAD_PATH) {
         if (req.method !== 'GET') return sendJson(res, 405, { error: 'Method not allowed' })
