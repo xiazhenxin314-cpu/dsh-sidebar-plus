@@ -1,6 +1,6 @@
 # @xiaoxia/dsh-sidebar-plus
 
-Minimal-surface external DeepSeek Harness (DSH) plugin providing three focused sidebar enhancements without maintaining a fork of `dsh-better-sidebar`.
+Minimal-surface external DeepSeek Harness (DSH) plugin providing two focused sidebar enhancements without maintaining a fork of `dsh-better-sidebar`.
 
 ## Modules
 
@@ -20,9 +20,6 @@ Each feature is split into an independently toggleable subpath plugin inside DSH
    - Three views: **Tree**, **Details List** (Name / Type / Size / Date Modified columns with folders-first sorting), and **Large Icons** grid.
    - Single-directory flat navigation with up-one-level row, blank-area context menu (New Folder, New File, Upload Files, Upload Folder via `webkitdirectory`, Refresh).
    - Multi-select (`Click`, `Ctrl/Cmd+Click`, `Shift+Click`), batch action footer, and `@` composer reference copy/drag.
-
-3. **Session Header Toggle Grouping (Root Bundle)**
-   - Zero-coupling CSS rule moving `dsh-better-sidebar`'s bottom workbench toggle next to the right-sidebar toggle inside `conversation.session.header.utilities`.
 
 ## Development
 
